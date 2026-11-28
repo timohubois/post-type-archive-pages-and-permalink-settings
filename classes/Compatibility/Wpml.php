@@ -681,11 +681,14 @@ final class Wpml
         $currentLanguage = apply_filters('wpml_current_language', null);
 
         $archiveUri = $this->getPageForArchiveUri($pageForArchiveId, $currentLanguage);
-        if (
-            $archiveUri !== '' &&
-            (!$this->hasPrettyArchiveLink($queriedPostType) || str_contains($wp->request, $archiveUri))
-        ) {
-            return;
+        if ($archiveUri !== '') {
+            if (!$this->hasPrettyArchiveLink($queriedPostType)) {
+                return;
+            }
+
+            if ($this->isArchiveRequestPath($wp->request, $queriedPostType, $archiveUri)) {
+                return;
+            }
         }
 
         $wp_query->set_404();
@@ -757,6 +760,45 @@ final class Wpml
         }
 
         return $value;
+    }
+
+    private function isArchiveRequestPath(string $request, string $postType, string $archiveUri): bool
+    {
+        $request = self::normalizeRequestPath($request);
+        $archivePath = $this->getArchiveRewritePrefix($postType) . $archiveUri;
+
+        foreach (self::getRequestPathVariants($archivePath) as $pathVariant) {
+            if (self::matchesArchivePath($request, $pathVariant)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function matchesArchivePath(string $request, string $archivePath): bool
+    {
+        return $archivePath !== '' &&
+            ($request === $archivePath || str_starts_with($request, $archivePath . '/'));
+    }
+
+    private static function getRequestPathVariants(string $path): array
+    {
+        global $wp_rewrite;
+
+        $path = self::normalizeRequestPath($path);
+        $variants = [$path];
+        $index = trim($wp_rewrite->index, '/');
+        if ($index !== '' && ($path === $index || str_starts_with($path, $index . '/'))) {
+            $variants[] = ltrim(substr($path, strlen($index)), '/');
+        }
+
+        return array_values(array_unique($variants));
+    }
+
+    private static function normalizeRequestPath(string $path): string
+    {
+        return trim(rawurldecode($path), '/');
     }
 
     private function hasPrettyArchiveLink(string $postType): bool
