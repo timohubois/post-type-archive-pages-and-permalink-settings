@@ -126,7 +126,7 @@ Report issues or contribute on [GitHub](https://github.com/timohubois/post-type-
 
 = 2.3.4 =
 * Require permission to manage settings before saving custom permalink settings.
-* Validate archive Page assignments and keep archive titles working when an assigned Page is deleted.
+* Validate archive Page assignments, preserve escaping for custom archive titles, and use WordPress’s fallback title when an assigned Page is deleted.
 * Match archive redirects and taxonomy rewrite rules more precisely while preserving WPML archive pagination, feeds, and custom endpoints.
 
 = 2.3.3 =
