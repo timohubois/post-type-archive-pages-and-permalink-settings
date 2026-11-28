@@ -681,11 +681,14 @@ final class Wpml
         $currentLanguage = apply_filters('wpml_current_language', null);
 
         $archiveUri = $this->getPageForArchiveUri($pageForArchiveId, $currentLanguage);
-        if (
-            $archiveUri !== '' &&
-            (!$this->hasPrettyArchiveLink($queriedPostType) || str_contains($wp->request, $archiveUri))
-        ) {
-            return;
+        if ($archiveUri !== '') {
+            if (!$this->hasPrettyArchiveLink($queriedPostType)) {
+                return;
+            }
+
+            if ($this->isArchiveRequestPath($wp->request, $queriedPostType, $archiveUri)) {
+                return;
+            }
         }
 
         $wp_query->set_404();
@@ -757,6 +760,76 @@ final class Wpml
         }
 
         return $value;
+    }
+
+    private function isArchiveRequestPath(string $request, string $postType, string $archiveUri): bool
+    {
+        $request = self::normalizeRequestPath($request);
+        $archivePath = $this->getArchiveRewritePrefix($postType) . $archiveUri;
+
+        foreach (self::getRequestPathVariants($archivePath) as $pathVariant) {
+            if ($this->matchesArchivePath($request, $pathVariant, $postType)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function matchesArchivePath(string $request, string $archivePath, string $postType): bool
+    {
+        global $wp_rewrite;
+
+        if ($archivePath === '' || ($request !== $archivePath && !str_starts_with($request, $archivePath . '/'))) {
+            return false;
+        }
+
+        if ($request === $archivePath) {
+            return true;
+        }
+
+        $suffix = substr($request, strlen($archivePath) + 1);
+        $postTypeObject = get_post_type_object($postType);
+        if (
+            ($postTypeObject->rewrite['pages'] ?? true) &&
+            preg_match(
+                '~^' . preg_quote($wp_rewrite->pagination_base, '~') . '/[0-9]+$~',
+                $suffix
+            )
+        ) {
+            return true;
+        }
+
+        if (!($postTypeObject->rewrite['feeds'] ?? false)) {
+            return false;
+        }
+
+        foreach ($wp_rewrite->feeds as $feed) {
+            if ($suffix === $feed || $suffix === 'feed/' . $feed) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function getRequestPathVariants(string $path): array
+    {
+        global $wp_rewrite;
+
+        $path = self::normalizeRequestPath($path);
+        $variants = [$path];
+        $index = trim($wp_rewrite->index, '/');
+        if ($index !== '' && ($path === $index || str_starts_with($path, $index . '/'))) {
+            $variants[] = ltrim(substr($path, strlen($index)), '/');
+        }
+
+        return array_values(array_unique($variants));
+    }
+
+    private static function normalizeRequestPath(string $path): string
+    {
+        return trim(rawurldecode($path), '/');
     }
 
     private function hasPrettyArchiveLink(string $postType): bool

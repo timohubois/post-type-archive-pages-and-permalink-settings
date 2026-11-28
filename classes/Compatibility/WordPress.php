@@ -14,9 +14,12 @@ defined('ABSPATH') || exit;
 
 final class WordPress
 {
+    private array $taxonomyRewriteRules = [];
+
     public function __construct()
     {
-        add_filter('rewrite_rules_array', [$this, 'updateTaxonomyRewriteRulesOrder']);
+        $this->trackTaxonomyRewriteRules();
+        add_filter('rewrite_rules_array', [$this, 'updateTaxonomyRewriteRulesOrder'], PHP_INT_MAX);
         add_action('template_redirect', [$this, 'handle404']);
 
         add_filter('wp_title', [$this, 'updateTitle']);
@@ -29,69 +32,137 @@ final class WordPress
         add_action('post_updated', [$this, 'postUpdated'], 10, 3);
     }
 
+    private function trackTaxonomyRewriteRules(): void
+    {
+        $options = OptionsPermalinksTaxonomies::getInstance()->getOptions() ?: [];
+
+        foreach ($options as $taxonomy => $slug) {
+            if (!$slug) {
+                continue;
+            }
+
+            add_filter($taxonomy . '_rewrite_rules', function (array $rules) use ($taxonomy): array {
+                $this->taxonomyRewriteRules[$taxonomy] = $rules;
+                return $rules;
+            }, PHP_INT_MAX);
+        }
+    }
+
     public function updateTaxonomyRewriteRulesOrder(array $rules): array
     {
-        $optionsPermalinksTaxonomies = OptionsPermalinksTaxonomies::getInstance()->getOptions();
+        $options = OptionsPermalinksTaxonomies::getInstance()->getOptions() ?: [];
 
-        if ($optionsPermalinksTaxonomies === [] || $optionsPermalinksTaxonomies === false) {
-            return $rules;
-        }
-
-        foreach (array_keys($optionsPermalinksTaxonomies) as $taxonomy) {
-            $taxonomySlug = $optionsPermalinksTaxonomies[$taxonomy] ?? null;
-
-            if ($taxonomySlug) {
-                $filteredRules = array_filter(
-                    $rules,
-                    static fn($key): bool => str_starts_with($key, $taxonomySlug),
-                    ARRAY_FILTER_USE_KEY
-                );
-                $nonMatchingRules = array_diff_key($rules, $filteredRules);
-                $rules = $filteredRules + $nonMatchingRules;
+        foreach (array_keys($options) as $taxonomy) {
+            $taxonomyRules = $this->taxonomyRewriteRules[$taxonomy] ?? [];
+            if ($taxonomyRules === []) {
+                continue;
             }
+
+            $matchingRules = array_intersect_assoc($rules, $taxonomyRules);
+            $rules = $matchingRules + array_diff_key($rules, $matchingRules);
         }
 
+        $this->taxonomyRewriteRules = [];
         return $rules;
     }
 
     public function handle404(): void
     {
-        if (is_404()) {
-            $optionsPermalinksPostTypes = OptionsPermalinksPostTypes::getInstance()->getOptions();
-            if ($optionsPermalinksPostTypes === false || $optionsPermalinksPostTypes === []) {
-                return;
-            }
-
-            $optionsReadingPostTypes = OptionsReadingPostTypes::getInstance()->getOptions();
-            if ($optionsReadingPostTypes === false || $optionsReadingPostTypes === []) {
-                return;
-            }
-
-            $requestUri = isset($_SERVER['REQUEST_URI'])
-                ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI']))
-                : '';
-            $requestUri = trim($requestUri, '/');
-
-            foreach ($optionsPermalinksPostTypes as $postType => $postTypeSlug) {
-                $postTypeArchivePageId = $optionsReadingPostTypes[$postType] ?? null;
-                if (!$postTypeArchivePageId) {
-                    continue;
-                }
-
-                if (!$postTypeSlug) {
-                    continue;
-                }
-
-                $postTypeArchivePageUri = get_page_uri($postTypeArchivePageId);
-                if (str_ends_with($requestUri, $postTypeSlug) || str_ends_with($requestUri, $postTypeArchivePageUri)) {
-                    $archiveUrl = get_post_type_archive_link($postType);
-                    if ($archiveUrl !== false) {
-                        wp_safe_redirect($archiveUrl, 301);
-                        exit;
-                    }
-                }
-            }
+        if (!is_404()) {
+            return;
         }
+
+        $optionsPermalinksPostTypes = OptionsPermalinksPostTypes::getInstance()->getOptions();
+        if ($optionsPermalinksPostTypes === false || $optionsPermalinksPostTypes === []) {
+            return;
+        }
+
+        $optionsReadingPostTypes = OptionsReadingPostTypes::getInstance()->getOptions();
+        if ($optionsReadingPostTypes === false || $optionsReadingPostTypes === []) {
+            return;
+        }
+
+        global $wp;
+        $requestPath = self::normalizeRequestPath(is_string($wp->request ?? null) ? $wp->request : '');
+
+        foreach ($optionsPermalinksPostTypes as $postType => $postTypeSlug) {
+            $postTypeArchivePageId = $optionsReadingPostTypes[$postType] ?? null;
+            if (!$postTypeArchivePageId || !$postTypeSlug) {
+                continue;
+            }
+
+            $postTypeObject = get_post_type_object($postType);
+            if (!$postTypeObject || !is_array($postTypeObject->rewrite)) {
+                continue;
+            }
+
+            $routes = self::getPostTypeRoutes($postTypeObject, (string) $postTypeSlug);
+            $postTypeArchivePageUri = get_page_uri($postTypeArchivePageId);
+            if (is_string($postTypeArchivePageUri) && $postTypeArchivePageUri !== '') {
+                $routes = array_merge($routes, self::getPostTypeRoutes($postTypeObject, $postTypeArchivePageUri));
+            }
+
+            if (!in_array($requestPath, $routes, true)) {
+                continue;
+            }
+
+            $archiveUrl = get_post_type_archive_link($postType);
+            if (!is_string($archiveUrl) || $archiveUrl === '') {
+                continue;
+            }
+
+            if (in_array($requestPath, self::getUrlRequestPaths($archiveUrl), true)) {
+                continue;
+            }
+
+            wp_safe_redirect($archiveUrl, 301);
+            exit;
+        }
+    }
+
+    private static function getPostTypeRoutes(object $postType, string $base): array
+    {
+        global $wp_rewrite;
+
+        $useFront = $postType->rewrite['with_front'] ?? false;
+        $prefix = ltrim($useFront ? $wp_rewrite->front : $wp_rewrite->root, '/');
+        return self::getRequestPathVariants($prefix . $base);
+    }
+
+    private static function getUrlRequestPaths(string $url): array
+    {
+        $path = wp_parse_url($url, PHP_URL_PATH);
+        $homePath = wp_parse_url(home_url('/'), PHP_URL_PATH);
+        if (!is_string($path)) {
+            return [];
+        }
+
+        $path = self::normalizeRequestPath($path);
+        $homePath = is_string($homePath) ? self::normalizeRequestPath($homePath) : '';
+        if ($homePath !== '' && ($path === $homePath || str_starts_with($path, $homePath . '/'))) {
+            $path = ltrim(substr($path, strlen($homePath)), '/');
+        }
+
+        return self::getRequestPathVariants($path);
+    }
+
+    private static function getRequestPathVariants(string $path): array
+    {
+        global $wp_rewrite;
+
+        $path = self::normalizeRequestPath($path);
+        $variants = [$path];
+        $index = trim($wp_rewrite->index, '/');
+        if ($index !== '' && ($path === $index || str_starts_with($path, $index . '/'))) {
+            $variants[] = ltrim(substr($path, strlen($index)), '/');
+        }
+
+        return array_values(array_unique($variants));
+    }
+
+    private static function normalizeRequestPath(string $path): string
+    {
+        return trim(rawurldecode($path), '/');
     }
 
     public static function updateTitle(string $title): string
