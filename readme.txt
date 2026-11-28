@@ -3,7 +3,7 @@ Contributors: timohubois
 Tags: custom post types, custom taxonomy, archives, permalink
 Requires at least: 6.5
 Tested up to: 7.1
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 Requires PHP: 8.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -123,6 +123,11 @@ See the [PHP example](https://github.com/timohubois/post-type-archive-pages-and-
 Report issues or contribute on [GitHub](https://github.com/timohubois/post-type-archive-pages-and-permalink-settings/).
 
 == Changelog ==
+
+= 2.3.4 =
+* Require permission to manage settings before saving custom permalink settings.
+* Validate archive Page assignments and keep archive titles working when an assigned Page is deleted.
+* Match archive redirects and taxonomy rewrite rules more precisely while preserving WPML archive pagination, feeds, and custom endpoints.
 
 = 2.3.3 =
 * Fix WPML archive and single-post links in query-parameter mode and on sites served under a subdirectory.
