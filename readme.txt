@@ -128,6 +128,7 @@ Report issues or contribute on [GitHub](https://github.com/timohubois/post-type-
 * Require permission to manage settings before saving custom permalink settings.
 * Validate archive Page assignments, preserve escaping for custom archive titles, and use WordPress’s fallback title when an assigned Page is deleted.
 * Match archive redirects and taxonomy rewrite rules more precisely while preserving WPML archive pagination, feeds, and custom endpoints.
+* Avoid unnecessary taxonomy lookups in the Timber context.
 
 = 2.3.3 =
 * Fix WPML archive and single-post links in query-parameter mode and on sites served under a subdirectory.
