@@ -16,12 +16,12 @@ final class PluginActionLinks
         array_unshift(
             $links,
             '<a href="options-permalink.php">' .
-            __('Permalinks Settings', 'post-type-archive-pages-and-permalink-settings') . '</a>'
+            esc_html__('Permalinks Settings', 'post-type-archive-pages-and-permalink-settings') . '</a>'
         );
         array_unshift(
             $links,
             '<a href="options-reading.php">' .
-            __('Reading Settings', 'post-type-archive-pages-and-permalink-settings') . '</a>'
+            esc_html__('Reading Settings', 'post-type-archive-pages-and-permalink-settings') . '</a>'
         );
         return $links;
     }
