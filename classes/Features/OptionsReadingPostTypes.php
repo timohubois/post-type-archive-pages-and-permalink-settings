@@ -100,11 +100,26 @@ final class OptionsReadingPostTypes
 
         $sanitized = [];
         foreach ($value as $postType => $pageId) {
-            if (!is_scalar($pageId)) {
+            $postType = sanitize_key((string) $postType);
+            if ($postType === '') {
                 continue;
             }
 
-            $sanitized[sanitize_key((string) $postType)] = $pageId === '' ? '' : absint($pageId);
+            $sanitized[$postType] = '';
+            if (
+                $pageId === '' ||
+                is_bool($pageId) ||
+                (!is_int($pageId) && !is_string($pageId)) ||
+                !preg_match('/^[1-9][0-9]*$/', (string) $pageId)
+            ) {
+                continue;
+            }
+
+            $pageId = (int) $pageId;
+            $page = get_post($pageId);
+            if ($page instanceof \WP_Post && $page->post_type === 'page') {
+                $sanitized[$postType] = $pageId;
+            }
         }
 
         return $sanitized;

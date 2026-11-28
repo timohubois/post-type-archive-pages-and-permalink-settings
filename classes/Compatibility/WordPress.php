@@ -217,10 +217,14 @@ final class WordPress
         $postType = get_query_var('post_type') ?: 'post';
         $queriedObject = get_post_type_object($postType);
         $postType = $queriedObject->name ?? null;
-        $postTypeArchivePageId = OptionsReadingPostTypes::getInstance()->getOptions()[$postType] ?? null;
+        $options = OptionsReadingPostTypes::getInstance()->getOptions() ?: [];
+        $postTypeArchivePageId = $options[$postType ?? ''] ?? null;
 
         if ($postTypeArchivePageId) {
-            return esc_attr(get_post($postTypeArchivePageId)->post_title);
+            $archivePage = get_post($postTypeArchivePageId);
+            if ($archivePage instanceof WP_Post) {
+                return $archivePage->post_title;
+            }
         }
 
         return $title;
@@ -239,7 +243,7 @@ final class WordPress
         $taxonomyPermalinkOption = OptionsPermalinksTaxonomies::getInstance()->getOptions()[$taxonomy] ?? null;
 
         if ($taxonomyPermalinkOption) {
-            return esc_attr($queriedObject->name);
+            return $queriedObject->name;
         }
 
         return $title;
