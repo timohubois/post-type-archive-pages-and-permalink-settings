@@ -79,6 +79,10 @@ final class OptionsPermalinksTaxonomies
         );
 
         if (isset($_POST[self::OPTION_NAME])) {
+            if (!current_user_can('manage_options')) {
+                return;
+            }
+
             if (!isset($_POST['optionsPermalinksTaxonomies_nonce'])) {
                 return;
             }
