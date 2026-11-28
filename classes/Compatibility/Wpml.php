@@ -768,7 +768,7 @@ final class Wpml
         $archivePath = $this->getArchiveRewritePrefix($postType) . $archiveUri;
 
         foreach (self::getRequestPathVariants($archivePath) as $pathVariant) {
-            if ($this->matchesArchivePath($request, $pathVariant, $postType)) {
+            if (self::matchesArchivePath($request, $pathVariant)) {
                 return true;
             }
         }
@@ -776,41 +776,10 @@ final class Wpml
         return false;
     }
 
-    private function matchesArchivePath(string $request, string $archivePath, string $postType): bool
+    private static function matchesArchivePath(string $request, string $archivePath): bool
     {
-        global $wp_rewrite;
-
-        if ($archivePath === '' || ($request !== $archivePath && !str_starts_with($request, $archivePath . '/'))) {
-            return false;
-        }
-
-        if ($request === $archivePath) {
-            return true;
-        }
-
-        $suffix = substr($request, strlen($archivePath) + 1);
-        $postTypeObject = get_post_type_object($postType);
-        if (
-            ($postTypeObject->rewrite['pages'] ?? true) &&
-            preg_match(
-                '~^' . preg_quote($wp_rewrite->pagination_base, '~') . '/[0-9]+$~',
-                $suffix
-            )
-        ) {
-            return true;
-        }
-
-        if (!($postTypeObject->rewrite['feeds'] ?? false)) {
-            return false;
-        }
-
-        foreach ($wp_rewrite->feeds as $feed) {
-            if ($suffix === $feed || $suffix === 'feed/' . $feed) {
-                return true;
-            }
-        }
-
-        return false;
+        return $archivePath !== '' &&
+            ($request === $archivePath || str_starts_with($request, $archivePath . '/'));
     }
 
     private static function getRequestPathVariants(string $path): array
