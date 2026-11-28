@@ -223,7 +223,7 @@ final class WordPress
         if ($postTypeArchivePageId) {
             $archivePage = get_post($postTypeArchivePageId);
             if ($archivePage instanceof WP_Post) {
-                return $archivePage->post_title;
+                return esc_html($archivePage->post_title);
             }
         }
 
@@ -243,7 +243,7 @@ final class WordPress
         $taxonomyPermalinkOption = OptionsPermalinksTaxonomies::getInstance()->getOptions()[$taxonomy] ?? null;
 
         if ($taxonomyPermalinkOption) {
-            return $queriedObject->name;
+            return esc_html($queriedObject->name);
         }
 
         return $title;
