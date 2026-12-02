@@ -26,12 +26,16 @@ jobs:
         php-version: '8.3'
         tools: composer:v2
         coverage: none
-    - uses: actions/cache@v6
+    - name: Locate Composer download cache
+      id: composer-cache
+      run: |
+        cache_dir=$(composer config cache-files-dir)
+        echo "dir=$cache_dir" >> "$GITHUB_OUTPUT"
+    - name: Cache Composer downloads
+      uses: actions/cache@v6
       with:
-        path: vendor
-        key: ${{ runner.os }}-php8.3-composer-${{ hashFiles('composer.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-php8.3-composer-
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: ${{ runner.os }}-composer-downloads-${{ hashFiles('composer.lock') }}
     - name: Validate Composer files
       run: composer validate --strict
     - name: Install dependencies
